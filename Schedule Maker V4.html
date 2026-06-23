@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Master Specials Schedule Maker</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Sticky sidebar styling */
+        @media (min-width: 1024px) {
+            .sticky-sidebar {
+                position: sticky;
+                top: 80px;
+                max-height: calc(100vh - 100px);
+                overflow-y: auto;
+            }
+        }
+        /* Optimize layout for print */
+        @media print {
+            .no-print { display: none !important; }
+            body { background: white; color: black; font-size: 9px; }
+            .day-container { page-break-after: always; margin-bottom: 0 !important; border: none !important; }
+            table { border: 1px solid #000 !important; }
+            th, td { border: 1px solid #000 !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen text-slate-800 font-sans">
+
+    <!-- Top Navigation Control Bar (Sticky) -->
+    <div class="sticky top-0 bg-white border-b border-slate-200 z-50 shadow-sm no-print">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap justify-between items-center gap-3">
+            <div class="flex items-center gap-2">
+                <span class="text-xl">📅</span>
+                <div>
+                    <h1 class="text-lg font-bold text-slate-900 leading-tight">Master Specials Schedule</h1>
+                    <p class="text-[10px] text-slate-500">Drag classes to specials columns. View and edit all days below.</p>
+                </div>
+            </div>
+            
+            <!-- Quick Anchor Navigation -->
+            <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-lg text-xs font-semibold text-slate-600">
+                <span class="px-2 text-slate-400">Jump to:</span>
+                <a href="#Monday" class="px-2 py-1 hover:bg-white hover:text-blue-600 rounded transition">Mon</a>
+                <a href="#Tuesday" class="px-2 py-1 hover:bg-white hover:text-blue-600 rounded transition">Tue</a>
+                <a href="#Wednesday" class="px-2 py-1 hover:bg-white hover:text-blue-600 rounded transition">Wed</a>
+                <a href="#Thursday" class="px-2 py-1 hover:bg-white hover:text-blue-600 rounded transition">Thu</a>
+                <a href="#Friday" class="px-2 py-1 hover:bg-white hover:text-blue-600 rounded transition">Fri</a>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button onclick="exportJSON()" class="px-2.5 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold rounded transition">
+                    Export Backup
+                </button>
+                <label class="px-2.5 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold rounded transition cursor-pointer">
+                    Import
+                    <input type="file" id="import-file" class="hidden" onchange="importJSON(event)">
+                </label>
+                <button onclick="confirmReset()" class="px-2.5 py-1.5 bg-red-100 hover:bg-red-200 text-red-700 text-xs font-semibold rounded transition">
+                    Reset
+                </button>
+                <button onclick="window.print()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded transition">
+                    Print / PDF
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Container -->
+    <div class="max-w-[1600px] mx-auto p-4 md:p-6">
+        <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+            
+            <!-- Sticky Sidebar Panel (Classes and Columns Management) -->
+            <div class="lg:col-span-1 space-y-6 no-print">
+                <div class="sticky-sidebar space-y-6">
+                    
+                    <!-- Draggable Classes Palette -->
+                    <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                        <div class="flex justify-between items-center mb-2">
+                            <h2 class="text-md font-bold text-slate-900">Draggable Classes</h2>
+                            <span class="text-[10px] bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded font-bold">5 Sections / Grade</span>
+                        </div>
+                        <p class="text-[11px] text-slate-500 mb-4">Drag any class onto a cell or click a cell to open the quick-assign panel.</p>
+                        
+                        <div id="classes-container" class="space-y-4 max-h-[450px] overflow-y-auto pr-1">
+                            <!-- Classes will be dynamically loaded here by Grade -->
+                        </div>
+                    </div>
+
+                    <!-- Double-Booking Warning Area -->
+                    <div id="warnings-box" class="bg-red-50 border border-red-200 p-4 rounded-xl shadow-sm hidden">
+                        <h3 class="text-xs font-bold text-red-800 flex items-center gap-1 mb-2">
+                            <span>⚠️</span> Double-Booking Warnings
+                        </h3>
+                        <ul id="warnings-list" class="text-[11px] text-red-700 space-y-1.5 list-disc pl-4">
+                            <!-- Populated dynamically -->
+                        </ul>
+                    </div>
+
+                    <!-- Column Management (Staff & Initials) -->
+                    <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                        <h2 class="text-xs font-bold text-slate-900 uppercase tracking-wider mb-2">Staff/Specials Columns</h2>
+                        <p class="text-[10px] text-slate-500 mb-3">Add or edit column headers representing specials teachers or spaces.</p>
+                        <div class="space-y-2 max-h-[200px] overflow-y-auto mb-3" id="columns-list-editor">
+                            <!-- Columns lists here -->
+                        </div>
+                        <div class="border-t pt-3 flex gap-1">
+                            <input type="text" id="new-col-id" placeholder="Initials (e.g. SW)" class="border rounded p-1 text-xs w-1/2">
+                            <input type="text" id="new-col-spec" placeholder="Special (e.g. MUS)" class="border rounded p-1 text-xs w-1/2">
+                            <button onclick="addColumn()" class="bg-blue-600 hover:bg-blue-700 text-white text-xs px-2 py-1 rounded font-bold">+</button>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- Master Schedule Grids (All Days View) -->
+            <div class="lg:col-span-3 space-y-12">
+                
+                <div id="all-days-schedules" class="space-y-12">
+                    <!-- Dynamic Monday - Friday tables will render here -->
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- Weekly Specials Hours Tracker -->
+        <section class="mt-12 bg-white p-6 rounded-xl shadow-sm border border-slate-200 no-print">
+            <h2 class="text-md font-bold mb-1 text-slate-900">Weekly Hours Tracker</h2>
+            <p class="text-xs text-slate-500 mb-4">
+                Validates that each class receives exactly <strong>2 hours (4 segments of 30 mins)</strong> of each scheduled special per week.
+            </p>
+            <div class="overflow-x-auto">
+                <table class="w-full text-center border-collapse text-xs">
+                    <thead>
+                        <tr class="bg-slate-50 border-b border-slate-200">
+                            <th class="p-2 text-left font-bold text-slate-700">Class</th>
+                            <!-- Columns generated dynamically based on active specials -->
+                        </tr>
+                    </thead>
+                    <tbody id="tracker-body" class="divide-y divide-slate-100">
+                        <!-- Tracker progress -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+    </div>
+
+    <!-- Quick Entry Select Dialog Modal -->
+    <div id="selector-modal" class="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50 hidden no-print">
+        <div class="bg-white rounded-xl max-w-md w-full p-6 shadow-xl relative">
+            <h3 class="text-md font-bold text-slate-900 mb-1" id="modal-title">Assign Class</h3>
+            <p class="text-xs text-slate-500 mb-4" id="modal-subtitle">Select which class goes here:</p>
+            
+            <div class="max-h-[300px] overflow-y-auto mb-4">
+                <div class="grid grid-cols-3 gap-2" id="modal-options">
+                    <!-- Class selector buttons will appear here -->
+                </div>
+            </div>
+            
+            <div class="flex justify-between gap-2 border-t pt-4">
+                <button onclick="clearActiveCell()" class="px-3 py-1.5 bg-red-100 hover:bg-red-200 text-red-700 text-xs font-bold rounded">
+                    Clear Slot
+                </button>
+                <button onclick="closeSelectorModal()" class="px-3 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold rounded">
+                    Cancel
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Default Classes (Precisely 5 sections per grade level)
+        const defaultClasses = [
+            { id: 'KA', grade: 'K' }, { id: 'KB', grade: 'K' }, { id: 'KC', grade: 'K' }, { id: 'KD', grade: 'K' }, { id: 'KE', grade: 'K' },
+            { id: '1A', grade: '1st' }, { id: '1B', grade: '1st' }, { id: '1C', grade: '1st' }, { id: '1D', grade: '1st' }, { id: '1E', grade: '1st' },
+            { id: '2A', grade: '2nd' }, { id: '2B', grade: '2nd' }, { id: '2C', grade: '2nd' }, { id: '2D', grade: '2nd' }, { id: '2E', grade: '2nd' },
+            { id: '3A', grade: '3rd' }, { id: '3B', grade: '3rd' }, { id: '3C', grade: '3rd' }, { id: '3D', grade: '3rd' }, { id: '3E', grade: '3rd' },
+            { id: '4A', grade: '4th' }, { id: '4B', grade: '4th' }, { id: '4C', grade: '4th' }, { id: '4D', grade: '4th' }, { id: '4E', grade: '4th' },
+            { id: '5A', grade: '5th' }, { id: '5B', grade: '5th' }, { id: '5C', grade: '5th' }, { id: '5D', grade: '5th' }, { id: '5E', grade: '5th' },
+            { id: '6A', grade: '6th' }, { id: '6B', grade: '6th' }, { id: '6C', grade: '6th' }, { id: '6D', grade: '6th' }, { id: '6E', grade: '6th' },
+            { id: 'AU1', grade: 'Autism' }, { id: 'AU2', grade: 'Autism' }, { id: 'AU3', grade: 'Autism' }, { id: 'AU4', grade: 'Autism' }, { id: 'AU5', grade: 'Autism' }
+        ];
+
+        // Style mapping aligned with request
+        const gradeStyles = {
+            'K': { bg: 'bg-yellow-300', text: 'text-slate-950', border: 'border-yellow-400', hover: 'hover:bg-yellow-200' },
+            '1st': { bg: 'bg-red-700', text: 'text-white', border: 'border-red-800', hover: 'hover:bg-red-600' },
+            '2nd': { bg: 'bg-blue-700', text: 'text-white', border: 'border-blue-800', hover: 'hover:bg-blue-600' },
+            '3rd': { bg: 'bg-emerald-700', text: 'text-white', border: 'border-emerald-800', hover: 'hover:bg-emerald-600' },
+            '4th': { bg: 'bg-orange-600', text: 'text-white', border: 'border-orange-700', hover: 'hover:bg-orange-500' },
+            '5th': { bg: 'bg-purple-700', text: 'text-white', border: 'border-purple-800', hover: 'hover:bg-purple-600' },
+            '6th': { bg: 'bg-sky-300', text: 'text-slate-950', border: 'border-sky-400', hover: 'hover:bg-sky-200' }, // Light Blue
+            'Autism': { bg: 'bg-amber-500', text: 'text-slate-950', border: 'border-amber-600', hover: 'hover:bg-amber-400' } // Gold
+        };
+
+        // Default Columns matched precisely to the attached reference photo
+        const defaultColumns = [
+            { id: 'SW', special: 'MUS' },
+            { id: 'AA', special: 'MUS' },
+            { id: 'JD', special: 'PE' },
+            { id: 'JB', special: 'PE' },
+            { id: 'ZB', special: 'ART' },
+            { id: 'KR', special: 'ART' },
+            { id: 'LIB', special: 'LIB' },
+            { id: 'LAB', special: 'LAB' },
+            { id: 'AART', special: 'AART' },
+            { id: 'SCI', special: 'SCI' },
+            { id: 'GUID', special: 'GUID' },
+            { id: 'INT', special: 'INT' }
+        ];
+
+        const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+        
+        const times = [
+            "09:00 AM - 09:30 AM",
+            "09:30 AM - 10:00 AM",
+            "10:00 AM - 10:30 AM",
+            "10:30 AM - 11:00 AM",
+            "11:00 AM - 11:30 AM",
+            "11:30 AM - 12:00 PM",
+            "12:00 PM - 12:30 PM",
+            "12:30 PM - 01:00 PM", // Fixed LUNCH
+            "01:00 PM - 01:30 PM",
+            "01:30 PM - 02:00 PM",
+            "02:00 PM - 02:30 PM",
+            "02:30 PM - 03:00 PM",
+            "03:00 PM - 03:30 PM",
+            "03:30 PM - 04:00 PM"
+        ];
+
+        // Active State variables
+        let classes = [];
+        let columns = [];
+        let schedule = {};
+        let activeModalCell = null; // { day, time, colId }
+
+        // Load or initialize structure with auto-upgrade detection
+        function initData() {
+            classes = JSON.parse(localStorage.getItem('school_classes_list')) || defaultClasses;
+            columns = JSON.parse(localStorage.getItem('school_columns_list')) || defaultColumns;
+            
+            // Check if user has an old cache with fewer than 5 classes in any grade level
+            const gradesToCheck = ['K', '1st', '2nd', '3rd', '4th', '5th', '6th', 'Autism'];
+            let needsUpgrade = false;
+            gradesToCheck.forEach(g => {
+                const count = classes.filter(c => c.grade === g).length;
+                if (count < 5) {
+                    needsUpgrade = true;
+                }
+            });
+
+            // Force auto-upgrade to 5 classes if an older layout configuration is detected
+            if (needsUpgrade) {
+                classes = defaultClasses;
+                localStorage.setItem('school_classes_list', JSON.stringify(classes));
+            }
+
+            const savedSchedule = localStorage.getItem('school_master_schedule');
+            if (savedSchedule) {
+                try {
+                    schedule = JSON.parse(savedSchedule);
+                    verifyScheduleFormat();
+                } catch(e) {
+                    resetScheduleStructure();
+                }
+            } else {
+                resetScheduleStructure();
+            }
+        }
+
+        function verifyScheduleFormat() {
+            days.forEach(day => {
+                if (!schedule[day]) schedule[day] = {};
+                times.forEach(time => {
+                    if (!schedule[day][time]) schedule[day][time] = {};
+                    columns.forEach(col => {
+                        if (schedule[day][time][col.id] === undefined) {
+                            schedule[day][time][col.id] = "";
+                        }
+                    });
+                });
+            });
+        }
+
+        function resetScheduleStructure() {
+            schedule = {};
+            days.forEach(day => {
+                schedule[day] = {};
+                times.forEach(time => {
+                    schedule[day][time] = {};
+                    columns.forEach(col => {
+                        schedule[day][time][col.id] = "";
+                    });
+                });
+            });
+            saveAll();
+        }
+
+        function saveAll() {
+            localStorage.setItem('school_classes_list', JSON.stringify(classes));
+            localStorage.setItem('school_columns_list', JSON.stringify(columns));
+            localStorage.setItem('school_master_schedule', JSON.stringify(schedule));
+        }
+
+        // Render Page Layout
+        function renderAll() {
+            renderClassesPalette();
+            renderAllSchedules();
+            renderColumnEditor();
+            renderTracker();
+        }
+
+        function renderClassesPalette() {
+            const container = document.getElementById('classes-container');
+            container.innerHTML = '';
+
+            // Group classes by grade for clean layout
+            const grouped = {};
+            classes.forEach(c => {
+                if (!grouped[c.grade]) grouped[c.grade] = [];
+                grouped[c.grade].push(c);
+            });
+
+            const gradeOrder = ['K', '1st', '2nd', '3rd', '4th', '5th', '6th', 'Autism'];
+            gradeOrder.forEach(grade => {
+                if (!grouped[grade]) return;
+                const style = gradeStyles[grade];
+                
+                let gradeSection = document.createElement('div');
+                // Standardizing with 5 columns for a clean row of 5 blocks
+                gradeSection.innerHTML = `
+                    <div class="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">${grade} Grade</div>
+                    <div class="grid grid-cols-5 gap-1">
+                    </div>
+                `;
+                
+                const gridDiv = gradeSection.querySelector('.grid');
+                
+                grouped[grade].forEach(cls => {
+                    const el = document.createElement('div');
+                    el.draggable = true;
+                    el.className = `cursor-grab text-center py-1 rounded text-[11px] font-bold border shadow-sm transition active:cursor-grabbing ${style.bg} ${style.text} ${style.border} ${style.hover}`;
+                    el.innerText = cls.id;
+                    el.setAttribute('ondragstart', `handleDragStart(event, '${cls.id}', 'palette')`);
+                    gridDiv.appendChild(el);
+                });
+
+                container.appendChild(gradeSection);
+            });
+        }
+
+        function renderAllSchedules() {
+            const wrapper = document.getElementById('all-days-schedules');
+            wrapper.innerHTML = '';
+
+            // Identify any rows with double-bookings across all days/times
+            const doubleBookings = findDoubleBookings();
+
+            days.forEach(day => {
+                const dayDiv = document.createElement('div');
+                dayDiv.id = day;
+                dayDiv.className = "bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden day-container scroll-mt-20";
+                
+                dayDiv.innerHTML = `
+                    <div class="p-4 bg-slate-800 border-b border-slate-700 flex justify-between items-center text-white">
+                        <h2 class="text-base font-bold tracking-wide">${day.toUpperCase()}</h2>
+                        <span class="text-xs text-slate-400">Time Axis 9:00 - 4:00</span>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse table-fixed min-w-[1200px]">
+                            <thead>
+                                <tr class="bg-slate-100 border-b border-slate-300 text-xs text-center font-bold text-slate-700">
+                                    <th class="p-2 w-28 border-r border-slate-300">Time</th>
+                                    ${columns.map(col => `
+                                        <th class="p-2 border-r border-slate-300 text-center">
+                                            <div class="text-sm text-slate-900">${col.id}</div>
+                                            <div class="text-[10px] text-slate-500 font-semibold tracking-wider">${col.special}</div>
+                                        </th>
+                                    `).join('')}
+                                </tr>
+                            </thead>
+                            <tbody class="text-xs divide-y divide-slate-200">
+                                <!-- Times rows go here -->
+                            </tbody>
+                        </table>
+                    </div>
+                `;
+
+                const tbody = dayDiv.querySelector('tbody');
+                
+                times.forEach(time => {
+                    const tr = document.createElement('tr');
+                    const isLunch = (time === "12:30 PM - 01:00 PM");
+                    
+                    if (isLunch) {
+                        tr.className = "bg-slate-100 border-b border-slate-300 font-bold";
+                        tr.innerHTML = `
+                            <td class="p-3 text-center border-r border-slate-300 text-slate-500">12:30 - 1:00</td>
+                            <td colspan="${columns.length}" class="p-3 text-center tracking-widest text-slate-400 italic">LUNCH (LOCKED)</td>
+                        `;
+                    } else {
+                        // Regular time slot
+                        const shortTime = time.replace(" AM", "").replace(" PM", "").replace(":00", "").replace("09:", "9:").replace(" 01:", " 1:").replace(" 02:", " 2:").replace(" 03:", " 3:");
+                        
+                        const timeTd = document.createElement('td');
+                        timeTd.className = "p-2 font-bold text-slate-600 border-r border-slate-300 text-center bg-slate-50";
+                        timeTd.innerText = shortTime;
+                        tr.appendChild(timeTd);
+
+                        columns.forEach(col => {
+                            const td = document.createElement('td');
+                            td.className = "p-1.5 border-r border-slate-300 align-middle relative group transition-colors hover:bg-slate-50 min-h-[50px]";
+                            td.setAttribute('ondragover', 'allowDrop(event)');
+                            td.setAttribute('ondrop', `handleDrop(event, '${day}', '${time}', '${col.id}')`);
+                            td.onclick = () => openSelectorModal(day, time, col.id);
+
+                            const assignedClass = schedule[day][time][col.id];
+                            
+                            if (assignedClass && assignedClass !== "") {
+                                const classObj = classes.find(c => c.id === assignedClass);
+                                const style = classObj ? gradeStyles[classObj.grade] : { bg: 'bg-slate-500', text: 'text-white', border: 'border-slate-600' };
+                                
+                                // Format matching the image layout
+                                const startTime = time.split(' - ')[0].replace(' AM', '').replace(' PM', '');
+                                const endTime = time.split(' - ')[1].replace(' AM', '').replace(' PM', '');
+                                
+                                // Verify if this class is double booked at this exact time
+                                const hasConflict = doubleBookings[day] && doubleBookings[day][time] && doubleBookings[day][time][assignedClass] > 1;
+
+                                td.innerHTML = `
+                                    <div draggable="true" 
+                                         ondragstart="handleDragStart(event, '${assignedClass}', 'grid', '${day}', '${time}', '${col.id}')"
+                                         class="flex flex-col justify-center items-center py-2 px-1 rounded shadow text-center font-bold relative cursor-grab active:cursor-grabbing ${
+                                             hasConflict 
+                                             ? 'bg-red-600 text-white border-2 border-red-800 animate-pulse' 
+                                             : `${style.bg} ${style.text} border ${style.border}`
+                                         }">
+                                        <div class="text-sm tracking-wide leading-none mb-0.5">${assignedClass}</div>
+                                        <div class="text-[10px] leading-none opacity-90 mb-1">${col.special}</div>
+                                        <div class="text-[9px] leading-tight font-normal opacity-80">${startTime}<br>${endTime}</div>
+                                        
+                                        <button onclick="event.stopPropagation(); clearCell('${day}', '${time}', '${col.id}')" 
+                                                class="absolute top-0.5 right-0.5 text-white bg-black/40 hover:bg-black rounded-full w-3.5 h-3.5 flex items-center justify-center text-[10px] no-print">
+                                            &times;
+                                        </button>
+                                    </div>
+                                `;
+                            } else {
+                                td.innerHTML = `
+                                    <div class="text-transparent hover:text-slate-300 text-center py-3 border border-dashed border-transparent hover:border-slate-300 rounded text-[9px] transition select-none">
+                                        + Place
+                                    </div>
+                                `;
+                            }
+                            tr.appendChild(td);
+                        });
+                    }
+                    tbody.appendChild(tr);
+                });
+
+                wrapper.appendChild(dayDiv);
+            });
+
+            renderWarnings(doubleBookings);
+        }
+
+        // Logic to track if a single class is assigned to multiple specials concurrently
+        function findDoubleBookings() {
+            const bookings = {}; // { day: { time: { class: count } } }
+            
+            days.forEach(day => {
+                bookings[day] = {};
+                times.forEach(time => {
+                    bookings[day][time] = {};
+                    if (time === "12:30 PM - 01:00 PM") return;
+
+                    columns.forEach(col => {
+                        const val = schedule[day][time][col.id];
+                        if (val && val !== "") {
+                            bookings[day][time][val] = (bookings[day][time][val] || 0) + 1;
+                        }
+                    });
+                });
+            });
+
+            return bookings;
+        }
+
+        function renderWarnings(bookings) {
+            const warningsBox = document.getElementById('warnings-box');
+            const warningsList = document.getElementById('warnings-list');
+            warningsList.innerHTML = '';
+            let count = 0;
+
+            days.forEach(day => {
+                times.forEach(time => {
+                    const classesAtTime = bookings[day][time] || {};
+                    Object.keys(classesAtTime).forEach(cls => {
+                        if (classesAtTime[cls] > 1) {
+                            count++;
+                            const displayTime = time.split(' - ')[0];
+                            warningsList.innerHTML += `
+                                <li>
+                                    <strong>${day} @ ${displayTime}:</strong> Class <strong>${cls}</strong> scheduled in multiple locations simultaneously.
+                                </li>
+                            `;
+                        }
+                    });
+                });
+            });
+
+            if (count > 0) {
+                warningsBox.classList.remove('hidden');
+            } else {
+                warningsBox.classList.add('hidden');
+            }
+        }
+
+        // Render Column Manager (Staff Initial Panel)
+        function renderColumnEditor() {
+            const list = document.getElementById('columns-list-editor');
+            list.innerHTML = '';
+            columns.forEach((col, idx) => {
+                list.innerHTML += `
+                    <div class="flex justify-between items-center bg-slate-50 p-2 rounded border border-slate-200 text-xs">
+                        <div>
+                            <span class="font-bold text-slate-800">${col.id}</span> 
+                            <span class="text-slate-500 font-semibold italic">(${col.special})</span>
+                        </div>
+                        <button onclick="removeColumn(${idx})" class="text-red-500 hover:text-red-700 font-bold px-1">&times;</button>
+                    </div>
+                `;
+            });
+        }
+
+        function addColumn() {
+            const idInput = document.getElementById('new-col-id');
+            const specInput = document.getElementById('new-col-spec');
+            const id = idInput.value.trim().toUpperCase();
+            const spec = specInput.value.trim().toUpperCase();
+
+            if (!id || !spec) {
+                alert("Please fill in both Initials and Special name.");
+                return;
+            }
+            if (columns.some(c => c.id === id)) {
+                alert("A column with those initials already exists.");
+                return;
+            }
+
+            columns.push({ id, special: spec });
+            
+            // Populate initial empty configurations for the new column
+            days.forEach(day => {
+                times.forEach(time => {
+                    if (!schedule[day][time]) schedule[day][time] = {};
+                    schedule[day][time][id] = "";
+                });
+            });
+
+            idInput.value = '';
+            specInput.value = '';
+            saveAll();
+            renderAll();
+        }
+
+        function removeColumn(index) {
+            const colId = columns[index].id;
+            if (confirm(`Remove column for ${colId}? All scheduled slots under this teacher will be cleared.`)) {
+                columns.splice(index, 1);
+                days.forEach(day => {
+                    times.forEach(time => {
+                        if (schedule[day][time]) {
+                            delete schedule[day][time][colId];
+                        }
+                    });
+                });
+                saveAll();
+                renderAll();
+            }
+        }
+
+        // Hours Verification System
+        function renderTracker() {
+            const trackerBody = document.getElementById('tracker-body');
+            const headerRow = trackerBody.parentElement.querySelector('thead tr');
+            
+            // Pull distinct list of specials scheduled
+            const uniqueSpecials = [...new Set(columns.map(c => c.special))];
+            
+            headerRow.innerHTML = '<th class="p-2 text-left font-bold text-slate-700 bg-slate-50">Class</th>';
+            uniqueSpecials.forEach(spec => {
+                headerRow.innerHTML += `<th class="p-2 font-bold text-slate-700 bg-slate-50">${spec}</th>`;
+            });
+
+            // Initialize total counter matrix
+            const totals = {}; // { classId: { special: blockCount } }
+            classes.forEach(c => {
+                totals[c.id] = {};
+                uniqueSpecials.forEach(s => totals[c.id][s] = 0);
+            });
+
+            // Iterate across whole schedule to sum allocations
+            days.forEach(day => {
+                times.forEach(time => {
+                    if (time === "12:30 PM - 01:00 PM") return;
+                    columns.forEach(col => {
+                        const assigned = schedule[day][time][col.id];
+                        if (assigned && totals[assigned] && totals[assigned][col.special] !== undefined) {
+                            totals[assigned][col.special]++;
+                        }
+                    });
+                });
+            });
+
+            trackerBody.innerHTML = '';
+            
+            // Build visual representation
+            classes.forEach(cls => {
+                const style = gradeStyles[cls.grade];
+                let rowHTML = `
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="p-2 text-left font-bold border-r border-slate-100 ${style.text}">
+                            <span class="px-2 py-0.5 rounded ${style.bg}">${cls.id}</span>
+                        </td>
+                `;
+
+                uniqueSpecials.forEach(spec => {
+                    const count = totals[cls.id][spec] || 0;
+                    const hours = (count * 0.5).toFixed(1);
+                    
+                    let statusClass = "bg-yellow-50 text-yellow-800 border-yellow-200"; // Under scheduled
+                    if (count === 4) {
+                        statusClass = "bg-green-100 text-green-800 border-green-300 font-bold"; // Exactly 2 Hours
+                    } else if (count > 4) {
+                        statusClass = "bg-red-100 text-red-800 border-red-300 font-extrabold animate-pulse"; // Over target
+                    }
+
+                    rowHTML += `
+                        <td class="p-2 border-r border-slate-100">
+                            <span class="inline-block px-2.5 py-0.5 rounded text-[11px] border ${statusClass}">
+                                ${hours}h
+                            </span>
+                        </td>
+                    `;
+                });
+
+                rowHTML += '</tr>';
+                trackerBody.innerHTML += rowHTML;
+            });
+        }
+
+        // Drag & Drop event handlers
+        let dragSourceData = null;
+
+        function handleDragStart(ev, classId, type, sourceDay, sourceTime, sourceColId) {
+            dragSourceData = { type, classId, sourceDay, sourceTime, sourceColId };
+            ev.dataTransfer.setData("text/plain", classId);
+        }
+
+        function allowDrop(ev) {
+            ev.preventDefault();
+        }
+
+        function handleDrop(ev, targetDay, targetTime, targetColId) {
+            ev.preventDefault();
+            if (targetTime === "12:30 PM - 01:00 PM" || !dragSourceData) return;
+
+            // Clear original cell if moved from another cell
+            if (dragSourceData.type === 'grid') {
+                schedule[dragSourceData.sourceDay][dragSourceData.sourceTime][dragSourceData.sourceColId] = "";
+            }
+
+            schedule[targetDay][targetTime][targetColId] = dragSourceData.classId;
+            
+            saveAll();
+            renderAll();
+            dragSourceData = null;
+        }
+
+        // Clears a cell
+        function clearCell(day, time, colId) {
+            schedule[day][time][colId] = "";
+            saveAll();
+            renderAll();
+        }
+
+        // Quick Click Entry Modal Logic
+        function openSelectorModal(day, time, colId) {
+            if (time === "12:30 PM - 01:00 PM") return;
+            activeModalCell = { day, time, colId };
+
+            const colObj = columns.find(c => c.id === colId);
+            document.getElementById('modal-title').innerText = `Assign Slot`;
+            document.getElementById('modal-subtitle').innerText = `${day} at ${time.split(' - ')[0]} (${colId} - ${colObj ? colObj.special : ''})`;
+            
+            const options = document.getElementById('modal-options');
+            options.innerHTML = '';
+
+            // Group classes in modal selection
+            classes.forEach(cls => {
+                const style = gradeStyles[cls.grade];
+                const btn = document.createElement('button');
+                btn.className = `p-2 text-xs font-bold rounded border transition ${style.bg} ${style.text} ${style.border} ${style.hover}`;
+                btn.innerText = cls.id;
+                btn.onclick = () => assignFromModal(cls.id);
+                options.appendChild(btn);
+            });
+
+            document.getElementById('selector-modal').classList.remove('hidden');
+        }
+
+        function closeSelectorModal() {
+            document.getElementById('selector-modal').classList.add('hidden');
+            activeModalCell = null;
+        }
+
+        function assignFromModal(classId) {
+            if (activeModalCell) {
+                schedule[activeModalCell.day][activeModalCell.time][activeModalCell.colId] = classId;
+                saveAll();
+                renderAll();
+            }
+            closeSelectorModal();
+        }
+
+        function clearActiveCell() {
+            if (activeModalCell) {
+                clearCell(activeModalCell.day, activeModalCell.time, activeModalCell.colId);
+            }
+            closeSelectorModal();
+        }
+
+        // Export, Import and Reset controls
+        function confirmReset() {
+            if (confirm("Reset current master schedule completely? This will revert classes to the default 5 sections per grade level. This cannot be undone.")) {
+                // Clear active overrides so updated default list is loaded cleanly
+                localStorage.removeItem('school_classes_list');
+                localStorage.removeItem('school_columns_list');
+                localStorage.removeItem('school_master_schedule');
+                initData();
+                resetScheduleStructure();
+                renderAll();
+            }
+        }
+
+        function exportJSON() {
+            const output = {
+                classes,
+                columns,
+                schedule
+            };
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(output, null, 2));
+            const dlAnchor = document.createElement('a');
+            dlAnchor.setAttribute("href", dataStr);
+            dlAnchor.setAttribute("download", `MasterSpecialsSchedule_${new Date().toISOString().split('T')[0]}.json`);
+            dlAnchor.click();
+        }
+
+        function importJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    if (imported.classes && imported.columns && imported.schedule) {
+                        classes = imported.classes;
+                        columns = imported.columns;
+                        schedule = imported.schedule;
+                        verifyScheduleFormat();
+                        saveAll();
+                        renderAll();
+                        alert("Schedule successfully imported.");
+                    } else {
+                        alert("Invalid backup file format.");
+                    }
+                } catch(err) {
+                    alert("Error reading file.");
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        // Initialize on boot
+        window.onload = () => {
+            initData();
+            renderAll();
+        };
+    </script>
+</body>
+</html>
